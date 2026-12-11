@@ -5,8 +5,14 @@
 var S;
 function freshState(nick) {
   return { screen: 'title', nick: nick || '', t: 0, xp: 0, uptime: 99.9, coffee: 4, tries: 0, step: 0, phase: 0,
-    solved: false, firstTry: [], skills: [], badges: [], hints: 0, hintShown: false, open: null, chat: [], termLog: '' };
+    solved: false, firstTry: [], skills: [], badges: [], hints: 0, hintShown: false, open: null, chat: [], termLog: '',
+    mistakes: 0, startedAt: 0 };
 }
+var NICK_MAX = 30;
+var AUTHOR_HTML =
+  '<div class="author">Автор гри — <b>Олександр Якименко</b>. Є питання чи пропозиції? Пиши: ' +
+  '<a href="mailto:yakimenkoalex03@gmail.com">yakimenkoalex03@gmail.com</a> · Telegram ' +
+  '<a href="https://t.me/yakalex03" target="_blank" rel="noopener noreferrer">@yakalex03</a></div>';
 S = freshState('');
 var STORE = 'devops-week-v1';
 function loadNick() { try { var d = JSON.parse(localStorage.getItem(STORE) || '{}'); S.nick = d.nick || ''; S.best = d.best || null; } catch (e) {} }
@@ -46,16 +52,20 @@ function renderTitle() {
       '<p class="muted">Сервери, графіки, термінал і нічні тривоги. Проживи один робочий тиждень людини, на якій тримається вся гра.</p></div>' +
       '<div class="card stack" style="text-align:left">' +
         '<label for="nick"><b>Як тебе звати в команді?</b></label>' +
-        '<input id="nick" class="nick" maxlength="20" placeholder="Твій нікнейм" autocomplete="off" value="' + esc(S.nick) + '">' +
+        '<input id="nick" class="nick" maxlength="' + NICK_MAX + '" placeholder="Твій нікнейм" autocomplete="off" value="' + esc(S.nick) + '">' +
         '<button class="btn" id="go">Заступити на зміну 🚀</button>' +
+        '<p class="privacy">Твій нікнейм і результат зберігаються для автора гри — без імені, пошти чи місця. Можеш узяти вигаданий нік 🙂</p>' +
       '</div>' +
       '<p class="small muted">Реєстрація не потрібна. Гра — приблизно 15 хвилин.</p>' +
+      AUTHOR_HTML +
     '</div>';
   var inp = document.getElementById('nick');
   function go() {
-    var v = inp.value.trim();
+    var v = inp.value.trim().slice(0, NICK_MAX);
     if (!v) { inp.focus(); toast('Напиши нікнейм 🙂'); return; }
-    var best = S.best; S = freshState(v); S.best = best; saveNick(); S.screen = 'intro'; render(); toTop();
+    var best = S.best; S = freshState(v); S.best = best; S.startedAt = Date.now();
+    saveNick(); Stats.start(v);
+    S.screen = 'intro'; render(); toTop();
   }
   document.getElementById('go').onclick = go;
   inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
@@ -352,6 +362,7 @@ function runCmd(t, i, btn) {
 
 function fail(why) {
   S.tries++;
+  S.mistakes++;
   var t = cur();
   if (t.uptimeLoss) S.uptime = Math.max(95, S.uptime - t.uptimeLoss);
   document.getElementById('fb').innerHTML =
@@ -394,6 +405,14 @@ function finish() {
   if (S.hints === 0 && S.badges.indexOf('nohint') < 0) S.badges.push('nohint');
   if (!S.best || S.xp > S.best) S.best = S.xp;
   saveNick();
+  Stats.finish({
+    nick: S.nick, xp: S.xp, level: level(S.xp),
+    uptime: Math.round(S.uptime * 10) / 10,
+    badges: S.badges.slice(0, 10),
+    mistakes: Math.min(S.mistakes, 200),
+    hints: Math.min(S.hints, 15),
+    durationSec: S.startedAt ? Math.min(86400, Math.round((Date.now() - S.startedAt) / 1000)) : 0
+  });
   S.screen = 'result'; render(); toTop();
 }
 
@@ -417,11 +436,18 @@ function renderResult() {
       '</div>' +
       '<div class="cat-row">' + catSVG('happy') + '<div class="cat-say">Ти пережив тиждень DevOps! Сервери й котики тобі вдячні 🐾</div></div>' +
       '<button class="btn" id="again">Зіграти ще раз 🔄</button>' +
+      AUTHOR_HTML +
       '<p class="foot">Студія «Котострофа» і гра вигадані, а задачі — типові для DevOps.</p>' +
     '</div>';
-  document.getElementById('again').onclick = function () { var n = S.nick, b = S.best; S = freshState(n); S.best = b; S.screen = 'intro'; render(); toTop(); };
+  document.getElementById('again').onclick = function () {
+    var n = S.nick, b = S.best;
+    S = freshState(n); S.best = b; S.startedAt = Date.now();
+    Stats.newSession(); Stats.start(n);
+    S.screen = 'intro'; render(); toTop();
+  };
 }
 
 // ---------- старт ----------
 loadNick();
+Stats.open();
 render();

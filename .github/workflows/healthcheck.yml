@@ -1,0 +1,49 @@
+# Перевірка здоров'я гри (кожні 3 дні + вручну).
+# 1) База Supabase відповідає — цей запит заодно не дає безкоштовному проєкту «заснути».
+# 2) Сайт гри відкривається (коли задано змінну SITE_URL).
+# Якщо щось не так — запуск падає, і GitHub надсилає власнику листа.
+# Безпека: жодних сторонніх actions, лише curl; у логах тільки «ok» / помилка, жодних даних гравців.
+name: Healthcheck
+
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: База даних відповідає
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_KEY}" ]; then
+            echo "Не задано змінні репозиторію SUPABASE_URL / SUPABASE_KEY"
+            exit 1
+          fi
+          answer=$(curl -fsS --max-time 30 -X POST "${SUPABASE_URL}/rest/v1/rpc/ping" \
+            -H "apikey: ${SUPABASE_KEY}" -H "Content-Type: application/json" -d '{}')
+          if [ "${answer}" != '"ok"' ]; then
+            echo "База відповіла не так, як очікувалось"
+            exit 1
+          fi
+          echo "База: ok"
+
+      - name: Сайт гри відкривається
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SITE_URL}" ]; then
+            echo "SITE_URL ще не задано — перевірку сайту пропущено"
+            exit 0
+          fi
+          curl -fsS --max-time 30 -o /dev/null "${SITE_URL}"
+          echo "Сайт: ok"
