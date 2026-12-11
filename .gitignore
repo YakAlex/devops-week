@@ -1,0 +1,19 @@
+# Системні файли
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Редактори
+.vscode/
+.idea/
+*.swp
+
+# Локальні налаштування й секрети — ніколи не комітимо
+.env
+.env.*
+*.local
+.claude/
+
+# Залежності й збірки (на майбутнє)
+node_modules/
+dist/
