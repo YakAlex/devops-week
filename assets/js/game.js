@@ -6,7 +6,7 @@ var S;
 function freshState(nick) {
   return { screen: 'title', nick: nick || '', t: 0, xp: 0, uptime: 99.9, coffee: 4, tries: 0, step: 0, phase: 0,
     solved: false, firstTry: [], skills: [], badges: [], hints: 0, hintShown: false, open: null, chat: [], termLog: '',
-    mistakes: 0, startedAt: 0 };
+    mistakes: 0, startedAt: 0, taskReady: -1 };
 }
 var NICK_MAX = 30;
 var AUTHOR_HTML =
@@ -61,7 +61,8 @@ function renderTitle() {
     '</div>';
   var inp = document.getElementById('nick');
   function go() {
-    var v = inp.value.trim().slice(0, NICK_MAX);
+    // обрізаємо по цілих символах, щоб не розрізати емодзі навпіл
+    var v = Array.from(inp.value.trim()).slice(0, NICK_MAX).join('').trim();
     if (!v) { inp.focus(); toast('Напиши нікнейм 🙂'); return; }
     var best = S.best; S = freshState(v); S.best = best; S.startedAt = Date.now();
     saveNick(); Stats.start(v);
@@ -156,7 +157,10 @@ function openApp(k) {
   if (k === 'skill') body = skillsView();
   else if (!active) body = idleView(k);
   else {
-    S.tries = 0; S.step = 0; S.phase = 0; S.hintShown = false;
+    // спроби й підказка рахуються на задачу, а не на відкриття вікна:
+    // закрити й відкрити знову — не спосіб отримати повні бали
+    if (S.taskReady !== S.t) { S.taskReady = S.t; S.tries = 0; S.hintShown = false; }
+    S.step = 0; S.phase = 0;
     body = taskView(t);
   }
   layer.innerHTML =
@@ -257,10 +261,12 @@ function bindChoice(t, onOk) {
 }
 
 function bindTask(t) {
+  function showHint() { document.getElementById('hintbox').innerHTML = '<div class="hint">💡 ' + esc(t.hint) + '</div>'; }
   document.getElementById('hintbtn').onclick = function () {
     if (!S.hintShown) { S.hintShown = true; S.hints++; }
-    document.getElementById('hintbox').innerHTML = '<div class="hint">💡 ' + esc(t.hint) + '</div>';
+    showHint();
   };
+  if (S.hintShown) showHint(); // підказку вже брали — показуємо одразу, без повторного рахунку
 
   if (t.app === 'chat' || (t.app === 'tick' && t.type !== 'order')) {
     bindChoice(t, function (o) {
